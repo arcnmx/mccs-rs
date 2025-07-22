@@ -26,7 +26,6 @@
 
 use {
     mccs::{Capabilities, FeatureCode, Value, ValueNames, Version},
-    serde::{Deserialize, Serialize},
     std::{collections::BTreeMap, io, mem},
 };
 
@@ -34,8 +33,13 @@ use {
 #[path = "../../caps/src/testdata.rs"]
 mod testdata;
 
+mod database_file;
+
 #[rustfmt::skip::macros(named)]
 mod version_req;
+
+pub use database_file::DatabaseFile;
+use database_file::*;
 
 /// Describes how to interpret a table's raw value.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -68,7 +72,7 @@ impl TableInterpretation {
                 if let Some(v) = table.get(0) {
                     format!("{v}")
                 } else {
-                    return Err(())
+                    return Err(());
                 },
         })
     }
@@ -192,7 +196,7 @@ impl Database {
     fn apply_database(&mut self, db: DatabaseFile, mccs_version: &Version) -> io::Result<()> {
         for code in db.vcp_features {
             if !code.version.matches(mccs_version) {
-                continue
+                continue;
             }
 
             let entry = self.entries.entry(code.code).or_insert_with(|| Descriptor::default());
@@ -289,15 +293,10 @@ impl Database {
         Ok(())
     }
 
-    fn mccs_database() -> DatabaseFile {
-        let data = include_bytes!("../data/mccs.yml");
-        serde_yaml::from_slice(data).unwrap()
-    }
-
     /// Create a new database from a specified MCCS specification version.
     pub fn from_version(mccs_version: &Version) -> Self {
         let mut s = Self::default();
-        s.apply_database(Self::mccs_database(), mccs_version).unwrap();
+        s.apply_database(DatabaseFile::default(), mccs_version).unwrap();
         s
     }
 
@@ -305,6 +304,7 @@ impl Database {
     ///
     /// This format is not (yet) documented, but an example exists that
     /// [describes the MCCS spec](https://github.com/arcnmx/mccs-rs/blob/master/db/data/mccs.yml).
+    #[cfg(feature = "serde")]
     pub fn from_database<R: io::Read>(database_yaml: R, mccs_version: &Version) -> io::Result<Self> {
         let db = serde_yaml::from_reader(database_yaml).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
 
@@ -367,97 +367,6 @@ impl Database {
     pub fn get(&self, code: FeatureCode) -> Option<&Descriptor> {
         self.entries.get(&code)
     }
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
-struct DatabaseGroup {
-    id: String,
-    name: String,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum DatabaseType {
-    Table,
-    #[serde(rename = "nc")]
-    NonContinuous,
-    #[serde(rename = "c")]
-    Continuous,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-enum DatabaseReadWrite {
-    #[serde(rename = "r")]
-    ReadOnly,
-    #[serde(rename = "w")]
-    WriteOnly,
-    #[serde(rename = "rw")]
-    ReadWrite,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(untagged)]
-enum DatabaseValue {
-    Value(u8),
-    Range(version_req::Req<FeatureCode>),
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
-struct DatabaseValueDesc {
-    value: DatabaseValue,
-    name: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    desc: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    desc_long: Option<String>,
-}
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum DatabaseInterpretationId {
-    CodePage,
-    NonZeroWrite,
-    VcpVersion,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(untagged)]
-enum DatabaseInterpretation {
-    Id(DatabaseInterpretationId),
-    Values(Vec<DatabaseValueDesc>),
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
-struct DatabaseFeature {
-    code: FeatureCode,
-    #[serde(default)]
-    version: version_req::VersionReq,
-    name: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    desc: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    group: Option<String>,
-    #[serde(rename = "type")]
-    ty: Option<DatabaseType>,
-    #[serde(default)]
-    interpretation: Option<DatabaseInterpretation>,
-    #[serde(default)]
-    mandatory: bool,
-    access: Option<DatabaseReadWrite>,
-    #[allow(dead_code)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    desc_long: Option<String>,
-    #[serde(default, rename = "interacts")]
-    interacts_with: Vec<FeatureCode>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
-struct DatabaseFile {
-    groups: Vec<DatabaseGroup>,
-    vcp_features: Vec<DatabaseFeature>,
 }
 
 #[test]
