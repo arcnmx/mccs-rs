@@ -23,11 +23,21 @@ include = [
 [badges]
 maintenance = { status = "passively-maintained" }
 
+[[example]]
+name = "dump-database"
+required-features = ["serde"]
+
 [dependencies]
 mccs = { version = "0.2", path = "../" }
-serde = { version = "1", features = ["derive"] }
-serde_yaml = "0.9"
+serde = { version = "1", features = ["derive"], optional = true }
+serde_yaml = { version = "0.9", optional = true }
 nom = "7"
 
 [dev-dependencies]
 mccs-caps = { version = "0.2", path = "../caps" }
+prettyplease = "0.2"
+syn = { version = "2", default-features = false, features = ["full", "parsing"] }
+
+[features]
+default = []
+serde = ["dep:serde", "dep:serde_yaml"]

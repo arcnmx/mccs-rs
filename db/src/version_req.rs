@@ -1,3 +1,10 @@
+#![cfg_attr(not(feature = "serde"), allow(dead_code))]
+
+#[cfg(feature = "serde")]
+use serde::{
+    de::{Deserialize, Deserializer, Error, Unexpected},
+    ser::{Serialize, Serializer},
+};
 use {
     mccs::Version,
     nom::{
@@ -7,10 +14,6 @@ use {
         combinator::{map, map_res, opt},
         sequence::{delimited, preceded, separated_pair},
         Finish, IResult,
-    },
-    serde::{
-        de::{Deserialize, Deserializer, Error, Unexpected},
-        ser::{Serialize, Serializer},
     },
     std::{cmp, fmt},
 };
@@ -80,6 +83,7 @@ impl ReqValue for u8 {
     }
 }
 
+#[cfg(feature = "serde")]
 impl<'a, V: ReqValue> Deserialize<'a> for Req<V> {
     fn deserialize<D: Deserializer<'a>>(d: D) -> Result<Self, D::Error> {
         String::deserialize(d).and_then(|v| {
@@ -88,6 +92,7 @@ impl<'a, V: ReqValue> Deserialize<'a> for Req<V> {
     }
 }
 
+#[cfg(feature = "serde")]
 impl<V: ReqValue> Serialize for Req<V> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         self.to_string().serialize(s)
