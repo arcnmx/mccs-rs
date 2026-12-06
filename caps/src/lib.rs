@@ -25,6 +25,10 @@ mod caps;
 mod entries;
 
 /// Parses a MCCS capability string.
+///
+/// An entry whose contents cannot be parsed, such as `cmds(xxxxx)` or `mccs_ver(two)`, is kept in
+/// [`Capabilities::unknown_tags`] instead of failing the whole string, as mccs-caps 0.1 did. A
+/// string that cannot be split into entries is still an error.
 pub fn parse_capabilities<C: AsRef<[u8]>>(capability_string: C) -> io::Result<Capabilities> {
     let capability_string = capability_string.as_ref();
     let entries = Value::parse_capabilities(capability_string);
@@ -33,8 +37,9 @@ pub fn parse_capabilities<C: AsRef<[u8]>>(capability_string: C) -> io::Result<Ca
 
     let mut caps = Capabilities::default();
     let mut vcpnames = Vec::new();
-    for cap in Cap::parse_entries(entries) {
-        match cap? {
+    for entry in entries {
+        let entry = entry?;
+        match Cap::parse_entry(entry).unwrap_or(Cap::Unknown(entry)) {
             Cap::Protocol(protocol) => caps.protocol = Some(protocol.into()),
             Cap::Type(ty) => caps.ty = Some(ty.into()),
             Cap::Model(model) => caps.model = Some(model.into()),
@@ -245,4 +250,26 @@ fn samples_high() {
         let caps = parse_capabilities(sample).expect("Failed to parse capabilities");
         println!("Caps: {:#?}", caps);
     }
+}
+
+#[test]
+fn unparseable_entry_is_unknown() {
+    let caps = parse_capabilities("(prot(monitor)model(X)cmds(xxxxx)vcp(60(0F 11))mccs_ver(2.2))").unwrap();
+    assert_eq!(caps.model.as_deref(), Some("X"));
+    assert_eq!(caps.mccs_version, Some(Version::new(2, 2)));
+    assert!(caps.vcp_features.contains_key(&0x60));
+    assert!(caps.commands.is_empty());
+    assert_eq!(caps.unknown_tags, [UnknownTag {
+        name: "cmds".into(),
+        data: UnknownData::String("xxxxx".into()),
+    }]);
+
+    let caps = parse_capabilities("(model(X)vcp(60(0F 11))mccs_ver(two))").unwrap();
+    assert_eq!(caps.mccs_version, None);
+    assert!(caps.vcp_features.contains_key(&0x60));
+}
+
+#[test]
+fn unsplittable_string_is_error() {
+    assert!(parse_capabilities("(model(X)vcp(60(0F 11").is_err());
 }
